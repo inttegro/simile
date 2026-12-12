@@ -3,7 +3,8 @@ use simile_artifact::{decode, encode};
 use simile_compiler::{CompileRequest, Compiler, Source};
 use simile_runtime::{
     Error, IncomingBody, IncomingParameters, ResponseSoundness, ResponseSynthesisRequest,
-    synthesize_response, synthesize_response_with_seed, validate_parameters, validate_request_body,
+    ResponseValidationRequest, synthesize_response, synthesize_response_with_seed,
+    validate_parameters, validate_request_body, validate_response_value,
 };
 
 #[test]
@@ -373,6 +374,87 @@ paths:
         );
         assert_eq!(response.soundness(), ResponseSoundness::RequestConstrained);
     }
+}
+
+#[test]
+fn validates_external_responses_against_request_relations() {
+    let openapi = r#"
+openapi: 3.1.2
+info: { title: Prices, version: 1.0.0 }
+paths:
+  /prices/page:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [page_number]
+              properties:
+                page_number: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [page]
+                properties:
+                  page:
+                    type: object
+                    required: [number]
+                    properties:
+                      number: { type: integer, minimum: 1 }
+              x-simile-from-request:
+                bindings:
+                  - { from: /page_number, to: /page/number }
+"#;
+    let artifact = compile_artifact(openapi, None);
+    let request = validate_request_body(
+        &artifact,
+        IncomingBody {
+            operation: "POST /prices/page",
+            content_type: Some("application/json"),
+            bytes: br#"{"page_number":7}"#,
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .unwrap_or_else(|| panic!("request body should be present"));
+
+    let matching = json!({"page":{"number":7}});
+    assert_eq!(
+        validate_response_value(
+            &artifact,
+            ResponseValidationRequest {
+                operation: "POST /prices/page",
+                status: 200,
+                content_type: Some("application/json"),
+                request_body: Some(&request),
+                request_parameters: None,
+                body: Some(&matching),
+            },
+        )
+        .unwrap_or_else(|error| panic!("{error}")),
+        ResponseSoundness::RequestConstrained
+    );
+
+    let unrelated = json!({"page":{"number":8}});
+    assert!(matches!(
+        validate_response_value(
+            &artifact,
+            ResponseValidationRequest {
+                operation: "POST /prices/page",
+                status: 200,
+                content_type: Some("application/json"),
+                request_body: Some(&request),
+                request_parameters: None,
+                body: Some(&unrelated),
+            },
+        ),
+        Err(Error::ResponseSynthesis { .. })
+    ));
 }
 
 #[test]

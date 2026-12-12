@@ -33,8 +33,8 @@ pub use parameter::{
     validate_parameters,
 };
 pub use response::{
-    ResponseSoundness, ResponseSynthesisRequest, SynthesizedResponse, synthesize_response,
-    synthesize_response_with_seed,
+    ResponseSoundness, ResponseSynthesisRequest, ResponseValidationRequest, SynthesizedResponse,
+    synthesize_response, synthesize_response_with_seed, validate_response_value,
 };
 pub use webhook::{
     WebhookDeliveryPair, WebhookOrder, WebhookOrderingDecision, WebhookOrderingReason,
@@ -150,6 +150,16 @@ impl ValidatedBody {
     }
 }
 
+/// Encode a normalized request value using Simile's public HTTP codec.
+pub fn encode_request_value(content_type: &str, value: &Value) -> Result<(String, Vec<u8>)> {
+    codec::encode(content_type, value)
+}
+
+/// Decode a response value received from a reference HTTP implementation.
+pub fn decode_response_value(content_type: &str, bytes: &[u8]) -> Result<Value> {
+    codec::decode_response(content_type, bytes)
+}
+
 #[derive(Debug, Error)]
 pub enum Error {
     #[error("operation `{operation}` is not present in the compiled service")]
@@ -241,6 +251,9 @@ pub enum Error {
 
     #[error("operation `{operation}` declares no response body for HTTP {status}")]
     ResponseBodyNotDeclared { operation: String, status: u16 },
+
+    #[error("operation `{operation}` requires a response body for HTTP {status}")]
+    ResponseBodyMissing { operation: String, status: u16 },
 
     #[error("a replay identity cannot be empty")]
     EmptyReplayIdentity,
@@ -387,6 +400,7 @@ impl Error {
             Self::NoSynthesisMediaType { .. } => "no_synthesis_media_type",
             Self::ResponseNotDeclared { .. } => "response_not_declared",
             Self::ResponseBodyNotDeclared { .. } => "response_body_not_declared",
+            Self::ResponseBodyMissing { .. } => "response_body_missing",
             Self::EmptyReplayIdentity => "empty_replay_identity",
             Self::ResourceReplayRequiresGet { .. } => "resource_replay_requires_get",
             Self::IdempotencyConflict { .. } => "idempotency_conflict",

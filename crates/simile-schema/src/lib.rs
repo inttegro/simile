@@ -396,6 +396,23 @@ impl<'a> BoundMediaType<'a> {
             .map_or_else(Vec::new, |schema| self.schemas.validate(schema, value))
     }
 
+    /// Prove that a concrete response satisfies both its schema and every declared
+    /// request-to-response relation.
+    pub fn prove_from_request(
+        &self,
+        request: &RequestValues<'_>,
+        response: &Value,
+    ) -> std::result::Result<(), SynthesisError> {
+        let issues = self.validate(response);
+        if !issues.is_empty() {
+            return Err(SynthesisError::Exhausted { issues });
+        }
+        if let Some(relation) = self.selected.relation() {
+            relation.prove(request, response)?;
+        }
+        Ok(())
+    }
+
     /// Whether the compiled schema admits exactly one value.
     ///
     /// This deliberately answers a structural question about the public contract. Examples and

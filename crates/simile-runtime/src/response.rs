@@ -27,6 +27,17 @@ pub struct ResponseSynthesisRequest<'a> {
     pub body: Option<&'a Value>,
 }
 
+/// A concrete HTTP response to prove against one compiled operation and request.
+#[derive(Clone, Copy, Debug)]
+pub struct ResponseValidationRequest<'a> {
+    pub operation: &'a str,
+    pub status: u16,
+    pub content_type: Option<&'a str>,
+    pub request_body: Option<&'a ValidatedBody>,
+    pub request_parameters: Option<&'a ValidatedParameters>,
+    pub body: Option<&'a Value>,
+}
+
 /// An HTTP response synthesized and proven sound against a compiled OpenAPI contract.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SynthesizedResponse {
@@ -92,6 +103,80 @@ pub fn synthesize_response_with_seed(
     seed: u64,
 ) -> Result<SynthesizedResponse> {
     synthesize_response_inner(artifact, request, seed, None, None, None)
+}
+
+/// Prove a response received from an HTTP implementation against the same public
+/// contract used by Simile's synthesizer.
+pub fn validate_response_value(
+    artifact: &Artifact,
+    request: ResponseValidationRequest<'_>,
+) -> Result<ResponseSoundness> {
+    let operation =
+        artifact
+            .operation(request.operation)
+            .ok_or_else(|| Error::UnknownOperation {
+                operation: request.operation.to_owned(),
+            })?;
+    let synthesis_request = ResponseSynthesisRequest {
+        operation: request.operation,
+        status: Some(request.status),
+        content_type: request.content_type,
+        request_body: request.request_body,
+        request_parameters: request.request_parameters,
+        body: request.body,
+    };
+    verify_request_context(synthesis_request)?;
+    let (response, status) = select_response(operation, Some(request.status)).ok_or_else(|| {
+        Error::ResponseNotDeclared {
+            operation: request.operation.to_owned(),
+            status: request.status,
+        }
+    })?;
+    let Some(body_plan) = response.body() else {
+        if request.body.is_some() {
+            return Err(Error::ResponseBodyNotDeclared {
+                operation: request.operation.to_owned(),
+                status,
+            });
+        }
+        return Ok(ResponseSoundness::SchemaOnly);
+    };
+    let body = request.body.ok_or_else(|| Error::ResponseBodyMissing {
+        operation: request.operation.to_owned(),
+        status,
+    })?;
+    let content_type = request
+        .content_type
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| Error::NoResponseMediaType {
+            operation: request.operation.to_owned(),
+            expected: body_plan.media_types().map(str::to_owned).collect(),
+        })?;
+    let selected =
+        body_plan
+            .select(content_type)
+            .ok_or_else(|| Error::UnsupportedResponseMediaType {
+                operation: request.operation.to_owned(),
+                content_type: content_type.to_owned(),
+                expected: body_plan.media_types().map(str::to_owned).collect(),
+            })?;
+    let request_values = request_values(request.request_body, request.request_parameters, None);
+    if let Some(request_values) = request_values.as_ref() {
+        selected
+            .prove_from_request(request_values, body)
+            .map_err(|source| Error::ResponseSynthesis { source })?;
+        return Ok(if selected.is_request_constrained() {
+            ResponseSoundness::RequestConstrained
+        } else {
+            ResponseSoundness::SchemaOnly
+        });
+    }
+    let issues = selected.validate(body);
+    if !issues.is_empty() {
+        return Err(Error::InvalidResponseBody { issues });
+    }
+    Ok(ResponseSoundness::SchemaOnly)
 }
 
 pub(crate) fn synthesize_response_with_context(

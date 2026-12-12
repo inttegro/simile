@@ -30,6 +30,17 @@ pub(crate) fn decode(content_type: &str, bytes: &[u8]) -> Result<Value> {
     }
 }
 
+pub(crate) fn decode_response(content_type: &str, bytes: &[u8]) -> Result<Value> {
+    let essence = essence(content_type);
+    if essence == "application/octet-stream" {
+        return Ok(std::str::from_utf8(bytes).map_or_else(
+            |_| Value::String(STANDARD.encode(bytes)),
+            |value| Value::String(value.to_owned()),
+        ));
+    }
+    decode(content_type, bytes)
+}
+
 pub(crate) fn encode(content_type: &str, value: &Value) -> Result<(String, Vec<u8>)> {
     let essence = essence(content_type);
     if is_json(essence) {
