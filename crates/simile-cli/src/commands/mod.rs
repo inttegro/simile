@@ -23,6 +23,7 @@ mod state;
 mod test;
 mod update;
 mod use_profile;
+mod verify;
 mod version;
 
 use simile_core::Context;
@@ -64,6 +65,7 @@ pub fn execute(command: Command, ctx: &Context, terminal: &Terminal) -> Result<S
         Command::Test(arguments) => test::execute(arguments, ctx, terminal),
         Command::Update(arguments) => update::execute(arguments, ctx, terminal),
         Command::Use(arguments) => use_profile::execute(arguments, ctx, terminal),
+        Command::Verify(arguments) => verify::execute(arguments, ctx, terminal),
         Command::Version => version::execute(ctx, terminal),
     }
 }

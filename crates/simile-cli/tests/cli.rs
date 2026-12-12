@@ -71,6 +71,66 @@ fn remote_service_configuration() -> (String, thread::JoinHandle<()>) {
     (format!("http://{address}/config.hcl"), server)
 }
 
+fn reference_service(
+    status: u16,
+    content_type: &'static str,
+    body: &'static str,
+) -> (String, thread::JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|error| panic!("{error}"));
+    let address = listener
+        .local_addr()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap_or_else(|error| panic!("{error}"));
+        let mut request = Vec::new();
+        let mut buffer = [0_u8; 4096];
+        loop {
+            let read = stream
+                .read(&mut buffer)
+                .unwrap_or_else(|error| panic!("{error}"));
+            if read == 0 {
+                break;
+            }
+            request.extend_from_slice(&buffer[..read]);
+            if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let header_end = request
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .map(|index| index + 4)
+            .unwrap_or(request.len());
+        let headers = String::from_utf8_lossy(&request[..header_end]);
+        let content_length = headers
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse::<usize>().ok())
+                    .flatten()
+            })
+            .unwrap_or_default();
+        while request.len() < header_end + content_length {
+            let read = stream
+                .read(&mut buffer)
+                .unwrap_or_else(|error| panic!("{error}"));
+            if read == 0 {
+                break;
+            }
+            request.extend_from_slice(&buffer[..read]);
+        }
+        write!(
+            stream,
+            "HTTP/1.1 {status} Test\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        String::from_utf8_lossy(&request).into_owned()
+    });
+    (format!("http://{address}"), server)
+}
+
 #[test]
 fn prints_version_as_json() {
     Command::new(snapbox::cmd::cargo_bin!("simile"))
@@ -1298,6 +1358,133 @@ fn captures_replays_audits_and_verifies_a_conformance_bundle() {
     assert!(audit["findings"].is_array());
 
     fs::remove_dir_all(root).unwrap_or_else(|error| panic!("{error}"));
+}
+
+#[test]
+fn verifies_a_registered_service_against_a_reference_http_service() {
+    let project = simfile_project();
+    let home = registry_home();
+    let bundle = home.join("cases").join("create-order");
+    let report_path = home.join("verification.json");
+
+    Command::new(snapbox::cmd::cargo_bin!("simile"))
+        .current_dir(&project)
+        .env("SIMILE_HOME", &home)
+        .args(["register", "orders"])
+        .assert()
+        .success();
+    Command::new(snapbox::cmd::cargo_bin!("simile"))
+        .args([
+            "run",
+            &fixture("run-orders.yaml"),
+            "--operation-id",
+            "createOrder",
+            "--seed",
+            "42",
+            "--bundle",
+            &bundle.to_string_lossy(),
+        ])
+        .assert()
+        .success();
+
+    let (reference, server) = reference_service(
+        201,
+        "application/json",
+        r#"{"id":"ord_simile","product":"beat_pack","quantity":2}"#,
+    );
+    let output = Command::new(snapbox::cmd::cargo_bin!("simile"))
+        .env("SIMILE_HOME", &home)
+        .args([
+            "--output",
+            "json",
+            "verify",
+            "orders",
+            "--against",
+            &reference,
+            "--suite",
+            &bundle.to_string_lossy(),
+            "--header",
+            "x-verification=test",
+            "--report",
+            &report_path.to_string_lossy(),
+        ])
+        .output()
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(report["total"], 1);
+    assert_eq!(report["equivalent"], 1);
+    assert_eq!(report["cases"][0]["classification"], "equivalent");
+    assert_eq!(report["cases"][0]["simile"]["contractValid"], true);
+    assert_eq!(report["cases"][0]["provider"]["contractValid"], true);
+    assert!(report_path.is_file());
+
+    let request = server.join().unwrap_or_else(|_| panic!("server panicked"));
+    assert!(request.starts_with("POST /orders HTTP/1.1"));
+    assert!(request.contains("x-verification: test"));
+
+    let original_report = fs::read(&report_path).unwrap_or_else(|error| panic!("{error}"));
+    let (reference, server) = reference_service(
+        201,
+        "application/json",
+        r#"{"id":"ord_simile","product":"beat_pack","quantity":2}"#,
+    );
+    let output = Command::new(snapbox::cmd::cargo_bin!("simile"))
+        .env("SIMILE_HOME", &home)
+        .args([
+            "verify",
+            "orders",
+            "--against",
+            &reference,
+            "--suite",
+            &bundle.to_string_lossy(),
+            "--report",
+            &report_path.to_string_lossy(),
+        ])
+        .output()
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("already exists"));
+    server.join().unwrap_or_else(|_| panic!("server panicked"));
+    assert_eq!(
+        fs::read(&report_path).unwrap_or_else(|error| panic!("{error}")),
+        original_report
+    );
+
+    let (reference, server) = reference_service(
+        201,
+        "application/json",
+        r#"{"product":"beat_pack","quantity":2}"#,
+    );
+    let output = Command::new(snapbox::cmd::cargo_bin!("simile"))
+        .env("SIMILE_HOME", &home)
+        .args([
+            "--output",
+            "json",
+            "verify",
+            "orders",
+            "--against",
+            &reference,
+            "--suite",
+            &bundle.to_string_lossy(),
+        ])
+        .output()
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(report["providerDrift"], 1);
+    assert_eq!(report["cases"][0]["classification"], "provider_drift");
+    assert_eq!(report["cases"][0]["provider"]["contractValid"], false);
+    server.join().unwrap_or_else(|_| panic!("server panicked"));
+
+    fs::remove_dir_all(project).unwrap_or_else(|error| panic!("{error}"));
+    fs::remove_dir_all(home).unwrap_or_else(|error| panic!("{error}"));
 }
 
 #[test]

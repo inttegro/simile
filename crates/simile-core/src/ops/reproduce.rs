@@ -4,6 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "native")]
+use sha2::{Digest, Sha256};
 use simile_runtime::{
     ExecutionOptions, IncomingParameters, OperationCall, OperationValueCall, Runtime,
     validate_parameters,
@@ -38,6 +40,20 @@ pub struct ReplayReport {
     pub matched: bool,
     pub expected: ExecutedResponse,
     pub actual: ExecutedResponse,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[cfg(feature = "native")]
+pub(crate) struct VerificationFixture {
+    pub bundle: PathBuf,
+    pub bundle_digest: String,
+    pub service: String,
+    pub operation: String,
+    pub operation_id: Option<String>,
+    pub seed: u64,
+    pub outcome: Option<String>,
+    pub scenario: Option<String>,
+    pub request: ExecutedRequest,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -210,6 +226,56 @@ pub(crate) fn write(
 #[cfg(feature = "native")]
 pub fn replay(request: &ReplayRequest) -> Result<ReplayReport> {
     replay_bundle(&MemoryBundle::load(&request.bundle)?)
+}
+
+#[cfg(feature = "native")]
+pub(crate) fn load_verification_fixture(path: &Path) -> Result<VerificationFixture> {
+    let bundle = MemoryBundle::load(path)?;
+    let manifest_path = path.join(MANIFEST);
+    let manifest: Manifest = serde_json::from_slice(bundle.file(MANIFEST)?).map_err(|source| {
+        Error::ReproductionManifest {
+            path: manifest_path,
+            source,
+        }
+    })?;
+    if manifest.format_version != RESPONSE_FORMAT_VERSION {
+        return Err(Error::ReproductionFormat {
+            found: manifest.format_version,
+            supported: RESPONSE_FORMAT_VERSION,
+        });
+    }
+    let artifact = simile_artifact::decode(bundle.file(ARTIFACT)?)?;
+    if artifact.summary().payload_sha256 != manifest.artifact_sha256 {
+        return Err(Error::ReproductionDigest);
+    }
+    let operation_id = artifact
+        .operation(&manifest.operation)
+        .and_then(|operation| operation.operation_id().map(str::to_owned));
+    let request_path = path.join(REQUEST);
+    let request = serde_json::from_slice(bundle.file(REQUEST)?).map_err(|source| {
+        Error::ReproductionManifest {
+            path: request_path,
+            source,
+        }
+    })?;
+    let mut digest = Sha256::new();
+    for name in [MANIFEST, REQUEST, ARTIFACT] {
+        digest.update(name.as_bytes());
+        digest.update([0]);
+        digest.update(bundle.file(name)?);
+        digest.update([0]);
+    }
+    Ok(VerificationFixture {
+        bundle: path.to_path_buf(),
+        bundle_digest: format!("{:x}", digest.finalize()),
+        service: manifest.service,
+        operation: manifest.operation,
+        operation_id,
+        seed: manifest.seed,
+        outcome: manifest.outcome,
+        scenario: manifest.scenario,
+        request,
+    })
 }
 
 pub fn replay_bundle(bundle: &MemoryBundle) -> Result<ReplayReport> {

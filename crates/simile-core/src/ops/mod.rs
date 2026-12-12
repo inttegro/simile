@@ -29,6 +29,8 @@ mod test;
 #[cfg(feature = "native")]
 mod update;
 #[cfg(feature = "native")]
+mod verify;
+#[cfg(feature = "native")]
 mod version;
 
 #[cfg(feature = "native")]
@@ -92,6 +94,11 @@ pub use state::{
 pub use test::{TestPlan, TestRequest, prepare_test};
 #[cfg(feature = "native")]
 pub use update::{UpdateRequest, update};
+#[cfg(feature = "native")]
+pub use verify::{
+    VerificationCase, VerificationClassification, VerificationObservation, VerificationReport,
+    VerifyRequest, verify,
+};
 #[cfg(feature = "native")]
 pub use version::version;
 

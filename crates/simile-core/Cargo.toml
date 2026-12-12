@@ -11,7 +11,14 @@ publish = false
 
 [features]
 default = ["native", "smithy"]
-native = ["dep:ureq", "simile-service/persistence", "simile-stack/persistence"]
+native = [
+    "dep:form_urlencoded",
+    "dep:percent-encoding",
+    "dep:sha2",
+    "dep:ureq",
+    "simile-service/persistence",
+    "simile-stack/persistence",
+]
 smithy = ["simile-compiler/smithy"]
 
 [dependencies]
@@ -20,6 +27,9 @@ rand.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+form_urlencoded = { workspace = true, optional = true }
+percent-encoding = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 simile-artifact.workspace = true
 simile-compiler.workspace = true
 simile-heuristics.workspace = true

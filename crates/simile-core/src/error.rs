@@ -216,6 +216,40 @@ pub enum Error {
     ConformancePath { path: PathBuf },
 
     #[error(
+        "verification endpoint `{endpoint}` must be an HTTP(S) base URL without credentials, query, or fragment"
+    )]
+    InvalidVerificationEndpoint { endpoint: String },
+
+    #[error(
+        "verification suite names service `{found}`, but the current artifact names `{expected}`"
+    )]
+    VerificationServiceMismatch { expected: String, found: String },
+
+    #[error("verification header name or value for `{name}` is invalid")]
+    InvalidVerificationHeader { name: String },
+
+    #[error("verification report `{path}` already exists")]
+    VerificationReportExists { path: PathBuf },
+
+    #[error("could not {action} verification report `{path}`: {source}")]
+    VerificationReportIo {
+        action: &'static str,
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
+    #[error("could not serialize verification report `{path}`: {source}")]
+    VerificationReportJson {
+        path: PathBuf,
+        #[source]
+        source: serde_json::Error,
+    },
+
+    #[error("could not determine verification time: {0}")]
+    VerificationTime(String),
+
+    #[error(
         "invalid reporting endpoint `{endpoint}`; use HTTPS or a loopback HTTP address without a trailing slash"
     )]
     InvalidReportingEndpoint { endpoint: String },

@@ -130,6 +130,8 @@ pub enum Command {
     Run(RunArgs),
     /// Re-run and verify a self-contained reproduction bundle.
     Replay(ReplayArgs),
+    /// Compare a registered service with a reference HTTP implementation.
+    Verify(VerifyArgs),
     /// Prepare, inspect, verify, or send one reproducible issue report.
     Report(ReportArgs),
     /// List prepared reports.
@@ -198,6 +200,32 @@ pub struct ConformanceArgs {
     /// Reproduction bundle or directory containing bundles. Repeat as needed.
     #[arg(required = true, value_name = "BUNDLE_OR_SUITE")]
     pub bundles: Vec<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    /// Registered service whose current artifact should be verified.
+    pub service: String,
+
+    /// Reference HTTP base URL.
+    #[arg(long, value_name = "URL")]
+    pub against: String,
+
+    /// Reproduction bundle or suite directory. Repeat as needed.
+    #[arg(long, required = true, value_name = "BUNDLE_OR_SUITE")]
+    pub suite: Vec<PathBuf>,
+
+    /// Header sent only to the reference service. Repeat as needed.
+    #[arg(long, value_name = "NAME=VALUE")]
+    pub header: Vec<String>,
+
+    /// Per-request timeout in seconds.
+    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=300))]
+    pub timeout: u64,
+
+    /// Write the complete verification manifest to this new file.
+    #[arg(long, value_name = "FILE")]
+    pub report: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]

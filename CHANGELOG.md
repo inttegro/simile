@@ -4,6 +4,13 @@ All notable changes to Simile will be documented in this file.
 
 ## Unreleased
 
+- Add `simile verify` to run reproduction suites against a registered Simile service and a
+  reference HTTP implementation, prove both response bodies against the compiled schema and
+  request relations, and classify equivalent behavior, provider drift, Simile divergence, and
+  inconclusive evidence.
+- Add versioned verification manifests that bind results to the Simile version, registered artifact
+  digest, reference URL, suite digest, verification time, and per-case proof summaries.
+
 ## 0.6.0 - 2026-11-27
 
 - Add `simile playground`, a bundled browser workspace for authoring, compiling, running,

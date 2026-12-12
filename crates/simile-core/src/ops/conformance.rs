@@ -39,7 +39,7 @@ pub struct ConformanceReport {
 pub fn verify_conformance(request: &ConformanceRequest) -> Result<ConformanceReport> {
     let mut bundles = Vec::new();
     for path in &request.bundles {
-        discover(path, &mut bundles)?;
+        discover_bundles(path, &mut bundles)?;
     }
     bundles.sort();
     bundles.dedup();
@@ -103,7 +103,7 @@ fn conformance_cases(
 }
 
 #[cfg(feature = "native")]
-fn discover(path: &Path, bundles: &mut Vec<PathBuf>) -> Result<()> {
+pub(crate) fn discover_bundles(path: &Path, bundles: &mut Vec<PathBuf>) -> Result<()> {
     if path.join("bundle.json").is_file() {
         bundles.push(path.to_path_buf());
         return Ok(());
