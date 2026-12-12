@@ -41,6 +41,7 @@ diagnostics and progress go to standard error.
 | `simile run CONTRACT` | Compile and execute one operation without starting a server. | [Run one operation](/run-operation) |
 | `simile replay BUNDLE` | Re-run a captured execution against its exact artifact and seed. | [Reproduction bundles](/reproduction-bundles) |
 | `simile conformance BUNDLE_OR_SUITE…` | Replay provider examples as a deterministic compatibility gate. | [Conformance suites](/conformance-suites) |
+| `simile verify SERVICE --against URL --suite BUNDLE_OR_SUITE` | Compare the current registered artifact with a reference HTTP implementation. | [Verify against a provider](/provider-verification) |
 
 `run` accepts exactly one contract source and one operation selector. Use `--operation-id ID` for
 the contract token or `--operation "METHOD /path"` for the structural key. `--request` accepts

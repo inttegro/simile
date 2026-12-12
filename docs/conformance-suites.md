@@ -35,6 +35,10 @@ simile --output json conformance ./provider-examples
 ```
 
 Conformance proves that the published Simile artifact still satisfies those executable examples.
-It does not compare against a live production system or reveal the provider's private decision
-tree. Providers should select cases that represent stable public promises: successful creation,
+Providers should select cases that represent stable public promises: successful creation,
 documented errors, lifecycle transitions, idempotency, and meaningful scenarios.
+
+To run the same cases against a reference HTTP implementation, continue with
+[Verify against a provider](/provider-verification). That comparison can reveal drift between the
+registered artifact and observable provider behavior. Neither workflow reveals the provider's
+private decision tree.

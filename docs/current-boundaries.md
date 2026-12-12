@@ -25,7 +25,7 @@ commands, while [Architecture](/architecture) explains how the components enforc
 | Webhooks | OpenAPI callbacks and webhooks, HCL contracts, committed emissions, causal dependencies, delays, ordering policy, HMAC-SHA256 signing, retries, and durable delivery. |
 | Failure testing | Deterministic scenarios and bounded stochastic transport-fault profiles. |
 | Inspection | Terminal and browser consoles over registered artifacts, sanitized durable exchange history, live Stack state, deferred work, and fidelity evidence. |
-| Reproduction | Seeded runs, self-contained bundles, replay, conformance suites, causal inspection, and verified issue reports. |
+| Reproduction | Seeded runs, self-contained bundles, replay, conformance suites, reference-provider verification, causal inspection, and verified issue reports. |
 | Learning | Buffered local HTTP proxying with sanitized evidence and conservative draft contract inference. |
 
 ## Sources of authority
@@ -91,6 +91,10 @@ streaming proxy support are outside the current workflow.
 Simile can reproduce published behavior and provider-reviewed examples. It cannot discover private
 fraud decisions, undocumented capacity limits, production topology, or measured provider latency
 from a schema. Model only the behavior that an integration is entitled to rely on.
+
+`simile verify` can run selected executable cases against a reachable reference service. It proves
+both response bodies against the compiled public contract and classifies observable drift. The
+result does not certify private infrastructure, operational controls, or unmodeled behavior.
 
 ## A practical testing boundary
 

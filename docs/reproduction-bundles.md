@@ -54,4 +54,6 @@ Replaying the bundled artifact answers “Why did this exact test produce this r
 useful, but they are not interchangeable.
 
 Use [Conformance suites](/conformance-suites) to run many bundles as one provider or integration
-test gate. Use [Report an issue](/issue-reporting) to turn a verified bundle into a report.
+test gate. Use [Verify against a provider](/provider-verification) to send those cases to a
+reference HTTP implementation. Use [Report an issue](/issue-reporting) to turn a verified bundle
+into a report.
